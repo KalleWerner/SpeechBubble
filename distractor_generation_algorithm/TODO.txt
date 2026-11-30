@@ -1,0 +1,9 @@
+Generate distractors  => verify ring model or fitt’s law
+
+Generators of distractors : 10 examples for sparse and crowded
+
+Colors : 4 primary colors (blue,red,green,yellow)
+
+Shapes: pyramid (triangle), sphere (circle), cube (square), donut (torus)
+
+Bg color : grey or white
