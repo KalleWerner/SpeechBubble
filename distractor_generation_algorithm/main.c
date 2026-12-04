@@ -47,7 +47,7 @@ int main(void){
     SetTargetFPS(30);
     InitWindow(800, 600, "Distractors generation");
 
-    const uint32_t MAX_distractor = 10;
+    const uint32_t MAX_distractor = 100;
     distractor distractors[MAX_distractor];
 
     const Color COLORS[4] = { RED, BLUE, YELLOW, GREEN };
@@ -81,6 +81,11 @@ int main(void){
         .projection = CAMERA_PERSPECTIVE,
     };
 
+    Mesh torusMesh = GenMeshTorus(0.3, 1, 6, 6);
+    Mesh tetraMesh = GenMeshCone(0.5, 0.6, 3);
+    Model torusModel = LoadModelFromMesh(torusMesh);
+    Model tetraModel = LoadModelFromMesh(tetraMesh);
+
     while(!WindowShouldClose()){
         Vector2 mouseDelta = GetMouseDelta();
         CameraYaw(&camera, mouseDelta.x*-0.01, true);
@@ -107,16 +112,16 @@ int main(void){
 
             switch(distractors[index].shapeType){
                 case CIRCLE:
-                    DrawSphere(pos, 1, color);
+                    DrawSphere(pos, 0.5, color);
                     break;
                 case SQUARE:
-                    DrawSphere(pos, 1, color);
+                    DrawCube(pos, 1, 1, 1, color);
                     break;
                 case TRIANGLE:
-                    DrawSphere(pos, 1, color);
+                    DrawModel(tetraModel, pos, 1, color);
                     break;
                 case TORUS:
-                    DrawSphere(pos, 1, color);
+                    DrawModel(torusModel, pos, 1, color);
                     break;
             }
         }
@@ -126,6 +131,8 @@ int main(void){
         EndDrawing();
     }
 
+    UnloadModel(torusModel);
+    UnloadModel(tetraModel);
     CloseWindow();
     return 0;
 }
