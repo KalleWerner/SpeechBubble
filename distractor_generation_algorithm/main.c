@@ -19,6 +19,20 @@ uint8_t numba(struct ranxoshi256* prng, uint8_t rangeMin, uint8_t rangeMax){
     return rangeMin + ranxoshi256Next(prng)%(rangeMax - rangeMin + 1);
 }
 
+void generateDistractors(distractor* distractors, const uint32_t MAX_distractor, const float width, const float height, const float depth, struct ranxoshi256* prng){
+    for(uint32_t index = 0; index<MAX_distractor; index++){
+        distractors[index] = (distractor){
+            .shapeType = numba(prng, 0, 3),
+            .color = numba(prng, 0, 3),
+            .position = {
+                ranxoshi256FloatCO(prng) * width,
+                ranxoshi256FloatCO(prng) * height,
+                ranxoshi256FloatCO(prng) * depth,
+            },
+        };
+    }
+}
+
 /*
 Generate distractors  => verify ring model or fitt’s law
 Generators of distractors : 10 examples for sparse and crowded
@@ -51,17 +65,7 @@ int main(void){
     struct ranxoshi256 prng;
     ranxoshi256Seed(&prng, (const unsigned char*)"flag is win, baba is you");
 
-    for(uint32_t index = 0; index<MAX_distractor; index++){
-        distractors[index] = (distractor){
-            .shapeType = numba(&prng, 0, 3),
-            .color = numba(&prng, 0, 3),
-            .position = {
-                ranxoshi256FloatCO(&prng) * width,
-                ranxoshi256FloatCO(&prng) * height,
-                ranxoshi256FloatCO(&prng) * depth,
-            },
-        };
-    }
+    generateDistractors(distractors, MAX_distractor, width, height, depth, &prng);
 
     printf("distractors : %d\nshape | color |     x |     y |     z |\n", MAX_distractor);
     for(uint32_t index = 0; index<MAX_distractor; index++){
@@ -82,6 +86,10 @@ int main(void){
         CameraYaw(&camera, mouseDelta.x*-0.01, true);
         CameraPitch(&camera, mouseDelta.y*-0.01, false, true, false);
         CameraMoveToTarget(&camera, GetMouseWheelMove());
+
+        if(IsKeyReleased(KEY_G)){
+            generateDistractors(distractors, MAX_distractor, width, height, depth, &prng);
+        }
 
         BeginDrawing();
         ClearBackground(DARKGRAY);
