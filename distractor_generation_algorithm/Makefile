@@ -1,13 +1,13 @@
 CC:=clang
 CFLAGS:=-Wall -Wextra
-LDFLAGS:=
+LDFLAGS:=-lraylib -lm -lX11
 
 all: run
 
 run: main.run
 	./$<
 
-main.run: main.c
+%.run: %.c
 	$(CC) -o $@ $< $(CFLAGS) $(LDFLAGS)
 
 clean:
