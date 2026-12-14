@@ -1,0 +1,73 @@
+--- a/bubbleray_script/Selectable.cs	2026-12-09 21:16:10.313594149 +0100
++++ b/bubbleray_script/Selectable.cs	2026-12-09 21:17:41.419803257 +0100
+@@ -7,6 +7,7 @@
+     public static readonly Dictionary<Collider, Selectable> ByCollider = new();
+     static Material sharedHighlight;
+ 
++    public bool autoHighlight = true;        // INTEGRATION: false = the study code draws the highlight itself
+     public Material highlightMaterial;       // optional: a yellow one is made if empty
+     public float Radius { get; private set; }
+ 
+@@ -42,8 +43,11 @@
+ 
+     void OnDisable() => ByCollider.Remove(col);
+ 
+-    public void SetHighlighted(bool on) =>
++    public void SetHighlighted(bool on)
++    {
++        if (!autoHighlight) return; // INTEGRATION
+         rend.sharedMaterial = on ? highlightMaterial : normalMaterial;
++    }
+ 
+     public void OnSelected() => Debug.Log($"Selected {name}", this);
+ }
+--- a/bubbleray_script/BubbleRaySelector.cs	2026-12-09 21:16:10.313594149 +0100
++++ b/bubbleray_script/BubbleRaySelector.cs	2026-12-09 21:17:41.418421052 +0100
+@@ -33,6 +33,11 @@
+ 
+     public Selectable Current => current;
+ 
++    // INTEGRATION: speech filter hook. When set, objects for which it returns false are ignored.
++    public Func<Selectable, bool> CandidateFilter;
++    // INTEGRATION: raised when the user confirms the captured object.
++    public event Action<Selectable> Selected;
++
+     Collider[] hits = new Collider[256];
+     Selectable current;
+     LineRenderer line;
+@@ -56,7 +61,7 @@
+         {
+             action = new InputAction("Select", InputActionType.Button);
+             action.AddBinding("<Mouse>/leftButton");
+-            action.AddBinding("<XRController>{RightHand}/triggerPressed");
++            action.AddBinding("<XRController>{LeftHand}/triggerPressed"); // INTEGRATION: point with the right hand, confirm with the left trigger
+             ownsAction = true;
+         }
+         action.Enable();
+@@ -133,7 +138,10 @@
+         SetCurrent(best);
+ 
+         if (current != null && action.WasPressedThisFrame())
++        {
+             current.OnSelected();
++            Selected?.Invoke(current); // INTEGRATION
++        }
+     }
+ 
+     // Search a thin capsule first and widen it only if nothing is close enough.
+@@ -152,6 +160,7 @@
+             for (int i = 0; i < count; i++)
+             {
+                 if (!Selectable.ByCollider.TryGetValue(hits[i], out Selectable s)) continue;
++                if (CandidateFilter != null && !CandidateFilter(s)) continue; // INTEGRATION
+ 
+                 Vector3 toObj = s.transform.position - o;
+                 float t = Vector3.Dot(toObj, d);
+@@ -194,6 +203,7 @@
+         foreach (Selectable s in Selectable.ByCollider.Values)
+         {
+             if (((1 << s.gameObject.layer) & selectableLayer.value) == 0) continue;
++            if (CandidateFilter != null && !CandidateFilter(s)) continue; // INTEGRATION
+             Vector3 toObj = s.transform.position - o;
+             float t = Vector3.Dot(toObj, d);
+             if (t < 0f || t > maxDistance) continue;
