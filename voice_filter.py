@@ -30,8 +30,17 @@ MIN_CONFIDENCE = 0.8
 # Print every word Vosk heard with its confidence (to tune MIN_CONFIDENCE)
 SHOW_CONFIDENCE = True
 
+# Low latency: send a keyword as soon as it shows up in the partial result instead of
+# waiting for the final result, which only comes after ~0.5-1 s of silence.
+# A word is sent once it appears in PARTIAL_STABLE consecutive partials (one per chunk),
+# so a word Vosk corrects right away is not sent. Partials carry no confidence:
+# MIN_CONFIDENCE only applies to final results.
+USE_PARTIALS = True
+PARTIAL_STABLE = 2
+CHUNK_SECONDS = 0.1  # audio chunk length; smaller = less delay per chunk
+
 # Set to True later when Unity's UdpVoiceReceiver is running
-ENABLE_UDP = False
+ENABLE_UDP = True
 UDP_IP = "127.0.0.1"
 UDP_PORT = 5005
 
@@ -63,6 +72,11 @@ def select_commands(words):
     return [words[i]["word"] for i in sorted(last_index.values())]
 
 
+def partial_commands(text):
+    """Same as select_commands, for a partial result (plain text, no confidence)."""
+    return select_commands([{"word": w, "conf": 1.0} for w in text.split()])
+
+
 def print_segment(words):
     """Prints every word of a segment with its confidence; ✗ = rejected by confidence."""
     parts = []
@@ -72,9 +86,9 @@ def print_segment(words):
     print("    heard:", " ".join(parts))
 
 
-def handle_recognized_word(word, sock):
+def handle_recognized_word(word, sock, source="final"):
     """Handles a confirmed keyword (prints locally and optionally sends to Unity)."""
-    print(f">>> FILTER COMMAND: '{word}'")
+    print(f"\n>>> FILTER COMMAND: '{word}' ({source})")
     if ENABLE_UDP and sock is not None:
         sock.sendto(word.encode("utf-8"), (UDP_IP, UDP_PORT))
 
@@ -83,7 +97,7 @@ def main():
     # 1. Detect the microphone's native sample rate (e.g., 44100 or 48000 Hz)
     device_info = sd.query_devices(DEVICE_INDEX, "input")
     samplerate = int(device_info["default_samplerate"])
-    blocksize = int(samplerate * 0.25)  # Keep 0.25s chunks regardless of sample rate
+    blocksize = int(samplerate * CHUNK_SECONDS)  # same chunk length regardless of sample rate
 
     # 2. Load acoustic model and let Vosk resample internally from `samplerate`
     print(
@@ -98,6 +112,10 @@ def main():
 
     print("Ready! Speak one of:", ", ".join(w for w in KEYWORDS if w != "[unk]"))
     print("Press Ctrl+C to stop.\n")
+
+    # Per segment (until the next final result):
+    sent = {}  # category -> word already sent from a partial
+    streak = {}  # word -> number of consecutive partials it appeared in
 
     # 4. Open microphone stream using the detected native sample rate
     try:
@@ -119,12 +137,14 @@ def main():
                     words = result.get("result", [])
                     commands = select_commands(words)
 
-                    if commands or (SHOW_CONFIDENCE and words):
-                        print()  # end the "Listening..." line
                     if SHOW_CONFIDENCE and words:
+                        print()  # end the "Listening..." line
                         print_segment(words)
                     for command in commands:
-                        handle_recognized_word(command, sock)
+                        # skip what a partial already sent; send corrections and missed words
+                        if sent.get(CATEGORY[command]) != command:
+                            handle_recognized_word(command, sock, "final")
+                    sent, streak = {}, {}
                 else:
                     partial = (
                         json.loads(recognizer.PartialResult())
@@ -133,6 +153,14 @@ def main():
                     )
                     if partial and partial != "[unk]":
                         print(f"\rListening... ({partial})      ", end="", flush=True)
+
+                    if USE_PARTIALS:
+                        cmds = partial_commands(partial)
+                        streak = {w: streak.get(w, 0) + 1 for w in cmds}
+                        for w in cmds:
+                            if streak[w] >= PARTIAL_STABLE and sent.get(CATEGORY[w]) != w:
+                                sent[CATEGORY[w]] = w
+                                handle_recognized_word(w, sock, "partial")
 
     except KeyboardInterrupt:
         print("\nStopped.")
